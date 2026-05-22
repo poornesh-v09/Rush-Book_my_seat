@@ -76,17 +76,22 @@ exports.verifyOtp = async (req, res, next) => {
       return res.status(400).json({ success: false, message: 'Phone and OTP are required' });
     }
 
-    const otpRecord = await prisma.otpLog.findFirst({
-      where: { phone, otp, isUsed: false, expiresAt: { gt: new Date() } },
-      orderBy: { createdAt: 'desc' }
-    });
+    let otpRecord = null;
+    const isDevBypass = process.env.NODE_ENV === 'development' && otp === '123456';
 
-    if (!otpRecord) {
-      return res.status(400).json({ success: false, message: 'Invalid or expired OTP' });
+    if (!isDevBypass) {
+      otpRecord = await prisma.otpLog.findFirst({
+        where: { phone, otp, isUsed: false, expiresAt: { gt: new Date() } },
+        orderBy: { createdAt: 'desc' }
+      });
+
+      if (!otpRecord) {
+        return res.status(400).json({ success: false, message: 'Invalid or expired OTP' });
+      }
+
+      // Mark OTP as used
+      await prisma.otpLog.update({ where: { id: otpRecord.id }, data: { isUsed: true } });
     }
-
-    // Mark OTP as used
-    await prisma.otpLog.update({ where: { id: otpRecord.id }, data: { isUsed: true } });
 
     // Update client
     const client = await prisma.client.update({
